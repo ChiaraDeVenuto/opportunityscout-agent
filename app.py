@@ -17,6 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import streamlit as st  # noqa: E402
 
 from agent.core import agent_info, run as agent_run  # noqa: E402
+from agent.guided import run_guided  # noqa: E402
 from tools.memory import list_opportunities, get_profile  # noqa: E402
 
 # --- Page config -----------------------------------------------------------
@@ -160,7 +161,8 @@ default_goal = (
 )
 goal = st.text_area("Your goal", value=default_goal, height=110, label_visibility="collapsed")
 
-col_run, col_clear = st.columns([1, 1])
+col_mode, col_run, col_clear = st.columns([1, 1, 1])
+mode = col_mode.selectbox("Agent mode", ["guided", "agentic"], help="Guided = structured pipeline (robust). Agentic = free ReAct loop.")
 run_clicked = col_run.button("🚀 Run agent", use_container_width=True, type="primary")
 
 
@@ -169,36 +171,58 @@ if "last_run" not in st.session_state:
     st.session_state.last_run = None
 
 if run_clicked and goal.strip():
-    with st.spinner("Agent is reasoning and calling tools…"):
-        st.session_state.last_run = agent_run(goal.strip())
+    with st.spinner(f"Agent is reasoning ({mode} mode)…"):
+        if mode == "agentic":
+            st.session_state.last_run = agent_run(goal.strip())
+        else:
+            st.session_state.last_run = run_guided(goal.strip())
 
 if st.session_state.last_run:
     r = st.session_state.last_run
 
     # Status chip
     status_color = {"done": "green", "max_steps": "orange", "error": "red"}.get(r.status, "gray")
+    n_steps = len(r.steps) if hasattr(r, "steps") else 0
     st.markdown(
         f"<span style='color:{status_color};font-weight:600'>"
-        f"● {r.status.upper()}</span> · {len(r.steps)} tool calls",
+        f"● {r.status.upper()}</span> · {n_steps} steps · mode: {getattr(r, 'phase', 'agentic') if hasattr(r,'phase') else 'agentic'}",
         unsafe_allow_html=True,
     )
 
-    # Live step log
+    # Live step log — handle both agentic (StepLog) and guided (dict) steps
     if r.steps:
         with st.expander(f"📋 Reasoning trace ({len(r.steps)} steps)", expanded=True):
             for s in r.steps:
-                err_html = f"<div class='err'>⚠ {s.error}</div>" if s.error else ""
-                st.markdown(
-                    f"""
-                    <div class='step-card'>
-                      <div><span class='tool'>#{s.step} {s.tool}</span></div>
-                      <div style='font-size:0.82rem;color:#555'>{json.dumps(s.args, ensure_ascii=False)[:240]}</div>
-                      <div style='font-size:0.82rem;color:#334'>{s.result_preview[:260]}</div>
-                      {err_html}
-                    </div>
-                    """,
-                    unsafe_allow_html=True,
-                )
+                if hasattr(s, "tool"):
+                    # agentic StepLog
+                    err_html = f"<div class='err'>⚠ {s.error}</div>" if s.error else ""
+                    st.markdown(
+                        f"""
+                        <div class='step-card'>
+                          <div><span class='tool'>#{s.step} {s.tool}</span></div>
+                          <div style='font-size:0.82rem;color:#555'>{json.dumps(s.args, ensure_ascii=False)[:240]}</div>
+                          <div style='font-size:0.82rem;color:#334'>{s.result_preview[:260]}</div>
+                          {err_html}
+                        </div>
+                        """,
+                        unsafe_allow_html=True,
+                    )
+                else:
+                    # guided dict step
+                    phase = s.get("phase", "?")
+                    action = s.get("action", "")
+                    data = s.get("data", s.get("queries", ""))
+                    data_str = json.dumps(data, ensure_ascii=False, default=str)[:240] if data else ""
+                    st.markdown(
+                        f"""
+                        <div class='step-card'>
+                          <div><span class='tool'>{phase}</span></div>
+                          <div style='font-size:0.82rem;color:#555'>{action}</div>
+                          <div style='font-size:0.82rem;color:#334'>{data_str}</div>
+                        </div>
+                        """,
+                        unsafe_allow_html=True,
+                    )
 
     # Final answer
     if r.final_answer:

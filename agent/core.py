@@ -64,7 +64,21 @@ Produce a clear, structured Markdown summary with:
 - Next actions for the user
 - Any .ics reminders or application drafts created
 
-Be concise. Use the tools. Do not narrate every thought — act, then summarize."""
+Be concise. Use the tools. Do not narrate every thought — act, then summarize.
+
+EXAMPLE TRACE (follow this pattern):
+User: "Find me 2 AI hackathons."
+You: [call get_profile] -> {}
+You: [call set_profile key="interests" value="AI hackathons"]
+You: [call web_search query="AI hackathon 2027 international"]
+You: [call fetch_page url="<first result url>"]
+You: [call save_opportunity title="..." url="..." deadline="..." score=80 reason="..."]
+You: [call fetch_page url="<second result url>"]
+You: [call save_opportunity title="..." url="..." deadline="..." score=65 reason="..."]
+You: [call make_reminder title="..." deadline_iso="..." url="..."]
+You: [final answer: Markdown table + next actions]
+
+Notice: web_search is called ONCE, then you move to fetch_page. You do NOT call web_search again."""
 
 _TOOL_FUNCS: dict[str, Callable[..., Any]] = {
     "web_search": web_search.web_search,

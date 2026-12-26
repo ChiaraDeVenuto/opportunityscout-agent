@@ -23,7 +23,7 @@ from openai import OpenAI
 load_dotenv()
 
 _OLLAMA_URL = "http://localhost:11434/v1"
-_OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen3.5:4b")
+_OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen2.5:3b")
 _POLLINATIONS_URL = "https://text.pollinations.ai/openai"
 _POLLINATIONS_MODEL = os.getenv("LLM_MODEL", "openai-fast")
 _POLLINATIONS_MIN_INTERVAL = 46  # seconds between calls (free tier)

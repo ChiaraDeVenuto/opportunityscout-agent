@@ -30,27 +30,36 @@ _WIKI_API = "https://en.wikipedia.org/w/api.php"
 
 def _search_hackernews(query: str, limit: int) -> list[dict]:
     """Search HackerNews stories via the Algolia-powered API."""
-    try:
-        r = requests.get(
-            _HN_API,
-            params={"query": query, "tags": "story", "hitsPerPage": str(limit)},
-            headers=_HEADERS,
-            timeout=12,
-        )
-        r.raise_for_status()
-        hits = r.json().get("hits", [])
-        out: list[dict] = []
-        for h in hits:
-            url = h.get("url") or f"https://news.ycombinator.com/item?id={h.get('objectID','')}"
-            out.append({
-                "title": h.get("title") or "(untitled)",
-                "url": url,
-                "snippet": f"HackerNews · {h.get('points',0)} points · {h.get('num_comments',0)} comments · {h.get('author','')}",
-                "source": "hackernews",
-            })
-        return out
-    except requests.RequestException as exc:
-        return [{"error": f"HackerNews search failed: {exc}", "source": "hackernews"}]
+    import time
+    for attempt in range(3):
+        try:
+            r = requests.get(
+                _HN_API,
+                params={"query": query, "tags": "story", "hitsPerPage": str(limit)},
+                headers=_HEADERS,
+                timeout=12,
+            )
+            if r.status_code == 429 or r.status_code >= 500:
+                time.sleep(2 * (attempt + 1))
+                continue
+            r.raise_for_status()
+            hits = r.json().get("hits", [])
+            out: list[dict] = []
+            for h in hits:
+                url = h.get("url") or f"https://news.ycombinator.com/item?id={h.get('objectID','')}"
+                out.append({
+                    "title": h.get("title") or "(untitled)",
+                    "url": url,
+                    "snippet": f"HackerNews · {h.get('points',0)} points · {h.get('num_comments',0)} comments · {h.get('author','')}",
+                    "source": "hackernews",
+                })
+            return out
+        except requests.RequestException as exc:
+            if attempt < 2:
+                time.sleep(2 * (attempt + 1))
+                continue
+            return [{"error": f"HackerNews search failed: {exc}", "source": "hackernews"}]
+    return []
 
 
 def _search_arxiv(query: str, limit: int) -> list[dict]:
